@@ -51,6 +51,7 @@ class _AuthFieldState extends State<AuthField> {
         controller: widget.controller,
         enabled: widget.enabled,
         validator: widget.validator,
+        autovalidateMode: AutovalidateMode.onUnfocus,
         onChanged: widget.onChanged,
         obscureText: widget.password && _hidden,
         enableSuggestions: !widget.password,

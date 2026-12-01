@@ -86,19 +86,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(CidadeBottomSheet), findsNothing);
     expect(find.byType(StudyAreaStep), findsOneWidget);
-    expect(find.text('PASSO 3 DE 4'), findsOneWidget);
+    expect(find.text('INICIAR ESTUDO'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('estudo sem opções não fecha a etapa seguinte por engano', (
+  testWidgets('estudo sem municípios não fecha a etapa seguinte por engano', (
     tester,
   ) async {
-    final service = _DelayedAtivos(empty: true);
+    final service = _DelayedAtivos();
     addTearDown(service.dispose);
     await mount(tester, service);
     await tester.tap(find.text('Iniciar estudo'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Prosseguir'));
+    await confirmDistributor(tester);
+    service.municipios.complete(const []);
     await tester.pumpAndSettle();
     expect(find.byType(CidadeBottomSheet), findsOneWidget);
     await tester.tap(find.text('Prosseguir'));
@@ -125,21 +126,17 @@ void main() {
 }
 
 class _DelayedAtivos extends AtivosService {
-  _DelayedAtivos({this.empty = false});
-  final bool empty;
   final municipios = Completer<List<MunicipioResumo>>();
 
   @override
-  Future<List<DistribuidoraResumo>> getDistribuidoras() async => empty
-      ? []
-      : [
-          const DistribuidoraResumo(
-            id: 1,
-            nome: 'Distribuidora A',
-            uf: 'SP',
-            anoBdgd: 2024,
-          ),
-        ];
+  Future<List<DistribuidoraResumo>> getDistribuidoras() async => [
+    const DistribuidoraResumo(
+      id: 1,
+      nome: 'Distribuidora A',
+      uf: 'SP',
+      anoBdgd: 2024,
+    ),
+  ];
 
   @override
   Future<List<MunicipioResumo>> getMunicipios({

@@ -8,6 +8,41 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  test('carrega todas as páginas dos municípios atendidos pela distribuidora na UF', () async {
+    var requests = 0;
+    final service = AtivosService(
+      client: MockClient((request) async {
+        expect(request.url.queryParameters['uf'], 'SP');
+        expect(request.url.queryParameters['distribuidora'], 'EDP');
+        expect(request.url.queryParameters.containsKey('escopo'), isFalse);
+        final page = int.parse(request.url.queryParameters['pagina']!);
+        requests++;
+        return http.Response(
+          jsonEncode({
+            'dados': List.generate(
+              page == 2 ? 45 : 100,
+              (i) => {
+                'nome': 'Cidade ${(page - 1) * 100 + i}',
+                'uf': 'SP',
+                'totalAtivos': 1,
+              },
+            ),
+            'paginacao': {'totalPaginas': 2},
+          }),
+          200,
+        );
+      }),
+    );
+    addTearDown(service.dispose);
+    final cities = await service.getMunicipios(
+      distribuidora: 'EDP',
+      uf: ' sp ',
+    );
+    expect(requests, 2);
+    expect(cities, hasLength(145));
+    expect(cities.last.nome, 'Cidade 144');
+  });
+
   test('converte poste do JSON de importação em ativo do mapa', () {
     final poste = AtivoBdgd.fromBdgdPoste(
       {
@@ -133,57 +168,55 @@ void main() {
       expect(result.single.nome, 'Chave');
     });
 
-    test(
-      'busca todos os municípios filtrando pela distribuidora e UF',
-      () async {
-        var requestCount = 0;
-        final service = AtivosService(
-          client: MockClient((request) async {
-            expect(request.url.path, '/municipios');
-            expect(request.url.queryParameters['distribuidora'], 'CEMIG');
-            expect(request.url.queryParameters['uf'], 'MG');
-            expect(request.url.queryParameters['limite'], '100');
-            requestCount++;
+    test('busca todas as páginas filtrando pela distribuidora e UF', () async {
+      var requestCount = 0;
+      final service = AtivosService(
+        client: MockClient((request) async {
+          expect(request.url.path, '/municipios');
+          expect(request.url.queryParameters['distribuidora'], 'CEMIG');
+          expect(request.url.queryParameters['uf'], 'MG');
+          expect(request.url.queryParameters.containsKey('escopo'), isFalse);
+          expect(request.url.queryParameters['limite'], '100');
+          requestCount++;
 
-            final pagina = request.url.queryParameters['pagina'];
-            if (pagina == '1') {
-              return http.Response(
-                jsonEncode({
-                  'dados': [
-                    {'nome': 'Uberaba', 'uf': 'MG'},
-                  ],
-                  'paginacao': {'totalPaginas': 2},
-                }),
-                200,
-              );
-            }
-
-            expect(pagina, '2');
+          final pagina = request.url.queryParameters['pagina'];
+          if (pagina == '1') {
             return http.Response(
               jsonEncode({
                 'dados': [
-                  {'nome': 'Uberlândia', 'uf': 'MG'},
+                  {'nome': 'Uberaba', 'uf': 'MG'},
                 ],
                 'paginacao': {'totalPaginas': 2},
               }),
               200,
             );
-          }),
-        );
-        addTearDown(service.dispose);
+          }
 
-        final result = await service.getMunicipios(
-          distribuidora: 'CEMIG',
-          uf: 'MG',
-        );
+          expect(pagina, '2');
+          return http.Response(
+            jsonEncode({
+              'dados': [
+                {'nome': 'Uberlândia', 'uf': 'MG'},
+              ],
+              'paginacao': {'totalPaginas': 2},
+            }),
+            200,
+          );
+        }),
+      );
+      addTearDown(service.dispose);
 
-        expect(requestCount, 2);
-        expect(result.map((municipio) => municipio.nome), [
-          'Uberaba',
-          'Uberlândia',
-        ]);
-      },
-    );
+      final result = await service.getMunicipios(
+        distribuidora: 'CEMIG',
+        uf: 'MG',
+      );
+
+      expect(requestCount, 2);
+      expect(result.map((municipio) => municipio.nome), [
+        'Uberaba',
+        'Uberlândia',
+      ]);
+    });
 
     test('busca todos os municípios da UF sem filtrar distribuidora', () async {
       var requestCount = 0;

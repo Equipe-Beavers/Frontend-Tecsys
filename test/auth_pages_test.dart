@@ -53,6 +53,7 @@ Future<AuthController> mount(
   MockClient client, {
   Size size = const Size(392, 846),
   bool profile = false,
+  bool register = true,
   double textScale = 1,
 }) async {
   tester.view.physicalSize = size;
@@ -76,13 +77,42 @@ Future<AuthController> mount(
       ),
       home: profile
           ? Scaffold(body: ProfilePage(controller: controller))
-          : AuthPage(controller: controller, register: true),
+          : AuthPage(controller: controller, register: register),
     ),
   );
   return controller;
 }
 
 void main() {
+  for (final register in [true, false]) {
+    testWidgets(
+      '${register ? 'cadastro' : 'login'} valida somente o campo ao sair dele',
+      (tester) async {
+        var requests = 0;
+        await mount(
+          tester,
+          MockClient((_) async {
+            requests++;
+            return _json({}, 400);
+          }),
+          register: register,
+        );
+        final prefix = register ? 'register' : 'login';
+        await tester.enterText(field('$prefix-email'), 'rafael@');
+        await tester.pumpAndSettle();
+        expect(find.text('Informe um e-mail válido.'), findsNothing);
+        expect(find.text('Informe sua senha.'), findsNothing);
+        expect(find.text('Confirme sua senha.'), findsNothing);
+        await tester.tap(field('$prefix-password'));
+        await tester.pumpAndSettle();
+        expect(find.text('Informe um e-mail válido.'), findsOneWidget);
+        expect(find.text('Informe sua senha.'), findsNothing);
+        expect(find.text('Confirme sua senha.'), findsNothing);
+        expect(requests, 0);
+      },
+    );
+  }
+
   testWidgets('campos obrigatórios e confirmação impedem envio inválido', (
     tester,
   ) async {
