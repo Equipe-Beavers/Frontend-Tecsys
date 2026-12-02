@@ -149,7 +149,7 @@ class EstudosService {
       }).toList();
       final response = await _client
           .post(
-            Uri.parse('$_baseUrl/study/$idEstudo/points/batch'),
+            Uri.parse('$_baseUrl/study/$idEstudo/points'),
             headers: {'Content-Type': 'application/json'},
             body: jsonEncode({'pontos': pontosJson}),
           )

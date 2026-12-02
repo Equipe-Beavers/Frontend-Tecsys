@@ -183,7 +183,7 @@ void main() {
     final service = EstudosService(
       client: MockClient((request) async {
         expect(request.method, 'POST');
-        expect(request.url.path, '/study/81/points/batch');
+        expect(request.url.path, '/study/81/points');
         final body = jsonDecode(request.body) as Map<String, dynamic>;
         final enviados = body['pontos'] as List;
         tamanhosLotes.add(enviados.length);

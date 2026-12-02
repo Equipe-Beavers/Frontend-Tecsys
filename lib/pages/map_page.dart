@@ -1265,10 +1265,7 @@ class _MapPageState extends State<MapPage> {
 
         setState(() {
           _ativosImportados = ativos;
-          _camadasAtivas = {
-            ..._camadasAtivas,
-            TipoAtivo.poste: true,
-          };
+          _camadasAtivas = {..._camadasAtivas, TipoAtivo.poste: true};
           _ultimaConsultaDados = null;
           _consultaDadosEmAndamento = null;
           _sequenciaRequisicao++;
