@@ -30,13 +30,21 @@ import 'package:frontend_tecsys/widgets/filter_chip.dart';
 import 'package:frontend_tecsys/pages/study_form.dart';
 import 'package:frontend_tecsys/utils/map_utils.dart';
 import 'package:frontend_tecsys/widgets/study_area_step.dart';
+import 'package:frontend_tecsys/models/study_area.dart';
 import 'package:frontend_tecsys/widgets/study_database_bottom_sheet.dart';
 import 'package:frontend_tecsys/widgets/study_import_bottom_sheet.dart';
 
 class MapPage extends StatefulWidget {
-  const MapPage({super.key, this.ativosService});
+  const MapPage({
+    super.key,
+    this.ativosService,
+    this.initialAreaPoints = const [],
+    this.areaEditMode = false,
+  });
 
   final AtivosService? ativosService;
+  final List<latlong2.LatLng> initialAreaPoints;
+  final bool areaEditMode;
 
   @override
   State<MapPage> createState() => _MapPageState();
@@ -129,6 +137,11 @@ class _MapPageState extends State<MapPage> {
   @override
   void initState() {
     super.initState();
+    if (widget.areaEditMode) {
+      polygonPoints = List<latlong2.LatLng>.from(widget.initialAreaPoints);
+      _relevoPontos = List<double?>.filled(polygonPoints.length, null);
+      isDrawing = true;
+    }
     _ativosService = widget.ativosService ?? AtivosService();
     _contagemArea = StudyAreaCountController(_ativosService);
     _inicializar();
@@ -260,6 +273,23 @@ class _MapPageState extends State<MapPage> {
     );
 
     _mapaPronto = true;
+    if (widget.areaEditMode && polygonPoints.isNotEmpty) {
+      final latitude =
+          polygonPoints.map((point) => point.latitude).reduce((a, b) => a + b) /
+          polygonPoints.length;
+      final longitude =
+          polygonPoints
+              .map((point) => point.longitude)
+              .reduce((a, b) => a + b) /
+          polygonPoints.length;
+      await controller.setCamera(
+        CameraOptions(
+          center: Point(coordinates: Position(longitude, latitude)),
+          zoom: 14,
+        ),
+      );
+      await _atualizarPoligono();
+    }
     _tentarCargaInicial();
   }
 
@@ -1846,7 +1876,32 @@ class _MapPageState extends State<MapPage> {
     _atualizarPoligono();
   }
 
+  void _cancelarEdicaoArea() {
+    if (widget.areaEditMode) {
+      Navigator.pop(context);
+      return;
+    }
+    _cancelarArea();
+  }
+
   Future<void> _prosseguirArea() async {
+    if (widget.areaEditMode) {
+      final revisao = _polygonRevision;
+      setState(() => isDrawing = false);
+      final consultasRelevo = List<Future<void>>.of(_consultasRelevo);
+      await Future.wait(consultasRelevo);
+      if (!mounted || revisao != _polygonRevision) return;
+      Navigator.pop(
+        context,
+        StudyArea(
+          areaKm2: calculatePolygonAreaKm2(polygonPoints),
+          points: List.unmodifiable(polygonPoints),
+          relevoPontos: List.unmodifiable(_relevoPontos),
+        ),
+      );
+      return;
+    }
+
     final autenticado = await AuthScope.ensureSignedIn(context);
     if (!autenticado || !mounted) return;
 
@@ -2070,7 +2125,7 @@ class _MapPageState extends State<MapPage> {
                   carregandoAtivos: _contagemArea.loading,
                   erroAtivos: _contagemArea.error,
                   onTentarContagem: _consultarAtivosDaArea,
-                  onCancelar: _cancelarArea,
+                  onCancelar: _cancelarEdicaoArea,
                   onRefazer: _refazerDesenhoArea,
                   onProsseguir: _prosseguirArea,
                 ),
