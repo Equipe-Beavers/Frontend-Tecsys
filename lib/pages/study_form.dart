@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../utils/study_area_format.dart';
+import '../utils/map_utils.dart';
 
 import '../widgets/auth/auth_scope.dart';
 import '../services/recomendacao_service.dart';
@@ -18,6 +19,10 @@ import 'package:frontend_tecsys/widgets/dist_bottom_sheet.dart';
 import 'package:frontend_tecsys/widgets/primary_button.dart';
 import 'package:frontend_tecsys/widgets/secondary_button.dart';
 import 'package:latlong2/latlong.dart';
+
+import '../utils/geojson_utils.dart';
+import '../models/study_area.dart';
+import 'map_page.dart';
 
 class NovoEstudoPage extends StatefulWidget {
   final String distribuidora;
@@ -85,6 +90,11 @@ class _NovoEstudoPageState extends State<NovoEstudoPage> {
   int? _idEstudoCriado;
   final Set<int> _pontosSalvos = {};
 
+  late List<LatLng> _pontosArea;
+  late double _areaKm2;
+  late List<double?> _relevoPontos;
+  bool _areaFoiEditada = false;
+
   bool get _isEditing => widget.study != null;
   bool get _saveDisabled =>
       _salvando || _loadingRfProfiles || _loadingCriteria || _loadingSelections;
@@ -102,6 +112,23 @@ class _NovoEstudoPageState extends State<NovoEstudoPage> {
         widget.criterionService ??
         InstallCriterionService(client: AuthScope.clientOf(context));
     if (_isEditing) _loadSelections();
+
+    _pontosArea = List<LatLng>.from(widget.pontosArea);
+    _relevoPontos = List<double?>.from(widget.relevoPontos);
+    _areaKm2 = widget.areaKm2;
+    if (_isEditing) {
+      final rings = aneisExternosGeoJson(widget.study!['geom']);
+      if (rings.isNotEmpty) {
+        _pontosArea = List<LatLng>.from(rings.first);
+        if (_pontosArea.length >= 2 &&
+            _pontosArea.first.latitude == _pontosArea.last.latitude &&
+            _pontosArea.first.longitude == _pontosArea.last.longitude) {
+          _pontosArea.removeLast();
+        }
+        _relevoPontos = List<double?>.filled(_pontosArea.length, null);
+        _areaKm2 = calculatePolygonAreaKm2(_pontosArea);
+      }
+    }
   }
 
   Future<void> _loadSelections() async {
@@ -154,12 +181,12 @@ class _NovoEstudoPageState extends State<NovoEstudoPage> {
   }
 
   String get _descricaoArea {
-    if (_isEditing && widget.study!['geom'] != null) {
+    if (_isEditing && !_areaFoiEditada && widget.study!['geom'] != null) {
       return 'Área do estudo preservada';
     }
-    if (widget.pontosArea.isEmpty) return 'Área não definida';
+    if (_pontosArea.isEmpty) return 'Área não definida';
     final local = widget.municipio ?? widget.distribuidora;
-    return '$local · ${formatStudyArea(widget.areaKm2)}';
+    return '$local · ${formatStudyArea(_areaKm2)}';
   }
 
   Future<void> _selectRfProfile() async {
@@ -332,7 +359,7 @@ class _NovoEstudoPageState extends State<NovoEstudoPage> {
     setState(() => _salvando = true);
     try {
       if (_isEditing) {
-        await _estudosService.update(widget.study!['id_estudo'] as int, {
+        final values = <String, dynamic>{
           'id_perfil_rf': _selectedRfProfile!.id,
           'id_criterio_instalacao': _criterioSelecionado!.id,
           'nome': _nomeController.text.trim(),
@@ -340,7 +367,9 @@ class _NovoEstudoPageState extends State<NovoEstudoPage> {
           'uf': _textoOuNulo(_estadoController)?.toUpperCase(),
           'municipio': _textoOuNulo(_cidadeController),
           'bairro': _textoOuNulo(_bairroController),
-        });
+        };
+        if (_areaFoiEditada) values['geom'] = _geometriaAtual;
+        await _estudosService.update(widget.study!['id_estudo'] as int, values);
       } else {
         var idEstudo = _idEstudoCriado;
         if (idEstudo == null) {
@@ -357,7 +386,7 @@ class _NovoEstudoPageState extends State<NovoEstudoPage> {
               distribuidora: widget.distribuidora.isEmpty
                   ? null
                   : widget.distribuidora,
-              pontosArea: widget.pontosArea,
+              pontosArea: _pontosArea,
             ),
           );
           final id = estudo['id_estudo'];
@@ -369,16 +398,16 @@ class _NovoEstudoPageState extends State<NovoEstudoPage> {
           idEstudo = id.toInt();
           _idEstudoCriado = idEstudo;
         }
-        for (var indice = 0; indice < widget.pontosArea.length; indice++) {
+        for (var indice = 0; indice < _pontosArea.length; indice++) {
           if (_pontosSalvos.contains(indice)) continue;
-          final ponto = widget.pontosArea[indice];
+          final ponto = _pontosArea[indice];
           await _estudosService.criarPontoEstudo(
             NovoEstudoPonto(
               idEstudo: idEstudo,
               latitude: ponto.latitude,
               longitude: ponto.longitude,
-              relevoM: indice < widget.relevoPontos.length
-                  ? widget.relevoPontos[indice]
+              relevoM: indice < _relevoPontos.length
+                  ? _relevoPontos[indice]
                   : null,
               rotulo: 'Vértice ${indice + 1}',
               indice: indice,
@@ -423,6 +452,43 @@ class _NovoEstudoPageState extends State<NovoEstudoPage> {
         ),
       );
     }
+  }
+
+  Future<void> _editarArea() async {
+    final area = await Navigator.push<StudyArea>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => MapPage(
+          initialAreaPoints: List<LatLng>.unmodifiable(_pontosArea),
+          areaEditMode: true,
+        ),
+      ),
+    );
+    if (area == null || !mounted) return;
+    setState(() {
+      _pontosArea = List<LatLng>.from(area.points);
+      _areaKm2 = area.areaKm2;
+      _relevoPontos = List<double?>.from(area.relevoPontos);
+      _areaFoiEditada = true;
+    });
+  }
+
+  Map<String, dynamic>? get _geometriaAtual {
+    if (_pontosArea.isEmpty) return null;
+    final coordinates = _pontosArea
+        .map((ponto) => [ponto.longitude, ponto.latitude])
+        .toList();
+    if (_pontosArea.length >= 2 &&
+        _pontosArea.first.latitude == _pontosArea.last.latitude &&
+        _pontosArea.first.longitude == _pontosArea.last.longitude) {
+      coordinates.removeLast();
+    }
+    if (coordinates.isNotEmpty) coordinates.add(coordinates.first);
+    if (coordinates.length < 4) return null;
+    return {
+      'type': 'Polygon',
+      'coordinates': [coordinates],
+    };
   }
 
   @override
@@ -722,17 +788,16 @@ class _NovoEstudoPageState extends State<NovoEstudoPage> {
               ],
             ),
           ),
-          if (!_isEditing)
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text(
-                'Editar',
-                style: TextStyle(
-                  color: AppColors.secondaryTeal,
-                  fontWeight: FontWeight.w600,
-                ),
+          TextButton(
+            onPressed: _isEditing ? _editarArea : () => Navigator.pop(context),
+            child: const Text(
+              'Editar',
+              style: TextStyle(
+                color: AppColors.secondaryTeal,
+                fontWeight: FontWeight.w600,
               ),
             ),
+          ),
         ],
       ),
     );
