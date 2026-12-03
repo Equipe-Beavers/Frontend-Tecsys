@@ -91,7 +91,7 @@ class _RegisterFormState extends State<RegisterForm> {
         onDisposeAction: AutofillContextAction.cancel,
         child: Form(
           key: _form,
-          autovalidateMode: AutovalidateMode.onUserInteraction,
+          autovalidateMode: AutovalidateMode.disabled,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,

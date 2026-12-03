@@ -2083,8 +2083,9 @@ class _MapPageState extends State<MapPage> {
                       ),
                     ],
                   ),
-                  Row(
+                  Wrap(
                     spacing: 10,
+                    runSpacing: 8,
                     children: [
                       FilterChipWidget(
                         label: _distribuidoraSelecionada != null

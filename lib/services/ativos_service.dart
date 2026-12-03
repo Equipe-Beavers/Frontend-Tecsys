@@ -313,12 +313,12 @@ class AtivosService {
 
     do {
       final queryParameters = <String, String>{
-        'uf': uf,
+        'uf': uf.trim().toUpperCase(),
         'limite': '100',
         'pagina': '$pagina',
       };
       if (distribuidora != null && distribuidora.trim().isNotEmpty) {
-        queryParameters['distribuidora'] = distribuidora;
+        queryParameters['distribuidora'] = distribuidora.trim();
       }
       final uri = Uri.parse('$_baseUrl/municipios')
           .replace(queryParameters: queryParameters);

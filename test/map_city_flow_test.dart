@@ -93,16 +93,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(CidadeBottomSheet), findsNothing);
     expect(find.byType(StudyAreaStep), findsOneWidget);
+    expect(find.text('INICIAR ESTUDO'), findsOneWidget);
     expect(find.text('PASSO 4 DE 5'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('estudo sem opções não fecha a etapa seguinte por engano', (
+  testWidgets('estudo sem municípios não fecha a etapa seguinte por engano', (
     tester,
   ) async {
     final service = _DelayedAtivos();
     addTearDown(service.dispose);
     await mount(tester, service);
+    await tester.tap(find.text('Iniciar estudo'));
+    await tester.pumpAndSettle();
     await continueWithSystemDatabase(tester);
     await confirmDistributor(tester);
     service.municipios.complete(const []);

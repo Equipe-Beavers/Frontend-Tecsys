@@ -75,7 +75,7 @@ class _LoginFormState extends State<LoginForm> {
       child: AutofillGroup(
         child: Form(
           key: _form,
-          autovalidateMode: AutovalidateMode.onUserInteraction,
+          autovalidateMode: AutovalidateMode.disabled,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
